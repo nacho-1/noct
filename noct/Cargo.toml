@@ -29,6 +29,7 @@ tokio = { workspace = true, features = [
     "net",
     "signal",
     "sync",
+    "fs",
 ] }
 tracing = { workspace = true }
 tracing-panic = { workspace = true }

@@ -13,6 +13,8 @@ use tokio::{
 use tracing_panic::panic_hook;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
+/// Helpers for collecting cGroup data.
+mod collectors;
 /// Helpers for managing eBPF logic.
 mod ebpf_helpers;
 
@@ -70,7 +72,7 @@ pub async fn run() -> anyhow::Result<()> {
     let conn_counter: Array<_, u32> = Array::try_from(ebpf.take_map("CONN_COUNT").unwrap())?;
 
     // Load the eBPF programs into the kernel at this point.
-    ebpf_helpers::init_ebpf(&mut ebpf, config.cgroup_path)?;
+    ebpf_helpers::init_ebpf(&mut ebpf, &config.cgroup_path)?;
 
     // Channel used for graceful shutdown of the different tasks of the application.
     // TODO: Maybe refactor to use [tokio_util::CancellationToken]s instead.
@@ -99,6 +101,7 @@ pub async fn run() -> anyhow::Result<()> {
     let (srtt_updates_tx, srtt_updates_rx) = mpsc::unbounded_channel();
     let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
+    let (cpu_psi_tx, mut cpu_psi_rx) = mpsc::unbounded_channel();
     tasks.extend(
         read_event_array::<noct_common::PacketEvent, noct_models::PacketEvent>(
             ingress_stats_map,
@@ -144,6 +147,14 @@ pub async fn run() -> anyhow::Result<()> {
         "connection count watcher",
     ));
     tasks.push(join_task(
+        collectors::collect_psi(
+            config.cgroup_path.join("cpu.pressure"),
+            cpu_psi_tx,
+            shutdown_tx.subscribe(),
+        ),
+        "cpu pressure collector",
+    ));
+    tasks.push(join_task(
         tokio::spawn(noct_web::run(
             config.server,
             ingress_stats_rx,
@@ -166,6 +177,16 @@ pub async fn run() -> anyhow::Result<()> {
             noct_db::log_batch::<noct_db::rows::conn_retrans::ConnectionRetrans>,
         )),
         "srtt event batcher",
+    ));
+    tasks.push(join_task(
+        tokio::spawn(async move {
+            while let Some(msg) = cpu_psi_rx.recv().await {
+                tracing::debug!("CPU PSI: {:?}", msg.event);
+            }
+
+            Ok(())
+        }),
+        "cpu pressure logger",
     ));
 
     // Wait for application shutdown.

@@ -33,8 +33,8 @@ fn as_bytes_mut<T>(slot: &mut MaybeUninit<T>) -> &mut [MaybeUninit<u8>] {
 }
 
 /// Loads the eBPF programs into the kernel.
-pub fn init_ebpf(ebpf: &mut Ebpf, cgroup_path: PathBuf) -> anyhow::Result<()> {
-    let cgroup = File::open(&cgroup_path).with_context(|| format!("{}", cgroup_path.display()))?;
+pub fn init_ebpf(ebpf: &mut Ebpf, cgroup_path: &PathBuf) -> anyhow::Result<()> {
+    let cgroup = File::open(cgroup_path).with_context(|| format!("{}", cgroup_path.display()))?;
     let ingress_program: &mut CgroupSkb = ebpf.program_mut("ingress").unwrap().try_into()?;
     ingress_program.load()?;
     ingress_program.attach(

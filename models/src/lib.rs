@@ -8,6 +8,8 @@ pub mod conn_retrans;
 pub mod conn_srtt;
 /// Contains entities for tracking connection events.
 pub mod packet_event;
+/// Contains entities for mapping pressure stall information (PSI).
+pub mod pressure;
 /// Contains entities for working with L4 protocols.
 pub mod protocol;
 /// Contains utilities for working with the different models of the app.
