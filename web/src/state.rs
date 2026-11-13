@@ -4,6 +4,8 @@ use noct_models::{ConnectionCount, EventMsg, IpProto, PacketEvent};
 use prometheus::{IntCounterVec, IntGaugeVec, Opts, Registry, proto::MetricFamily};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use crate::EventReceivers;
+
 /// The application's state that is available in [crate::controllers].
 pub struct AppState {
     registry: Registry,
@@ -24,9 +26,7 @@ pub type SharedAppState = Arc<AppState>;
 
 /// Initializes the application state.
 pub async fn init_app_state(
-    ingress_stats_rx: UnboundedReceiver<EventMsg<PacketEvent>>,
-    egress_stats_rx: UnboundedReceiver<EventMsg<PacketEvent>>,
-    conn_count_rx: UnboundedReceiver<EventMsg<ConnectionCount>>,
+    receivers: EventReceivers,
 ) -> anyhow::Result<AppState> {
     let registry = Registry::new();
 
@@ -41,9 +41,9 @@ pub async fn init_app_state(
     registry.register(Box::new(out_traffic.clone()))?;
     registry.register(Box::new(active_conns.clone()))?;
 
-    tokio::spawn(read_traffic_events(ingress_stats_rx, in_traffic));
-    tokio::spawn(read_traffic_events(egress_stats_rx, out_traffic));
-    tokio::spawn(read_active_connections(conn_count_rx, active_conns));
+    tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
+    tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
+    tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
 
     Ok(AppState { registry })
 }

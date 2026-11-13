@@ -5,11 +5,11 @@ use axum::{
     response::Response,
 };
 use hyper::{HeaderMap, Method};
-use noct_models::{ConnectionCount, EventMsg, PacketEvent};
+use noct_models::{ConnectionCount, EventMsg, PacketEvent, PressureInfo};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tower::ServiceExt;
 
-use crate::{routes, state};
+use crate::{EventReceivers, routes, state};
 
 /// A request that a test sends to the application.
 ///
@@ -133,6 +133,8 @@ pub struct TestContext {
     pub egress_stats_tx: UnboundedSender<EventMsg<PacketEvent>>,
     /// Channel for sending updates to the connection counter.
     pub conn_count_tx: UnboundedSender<EventMsg<ConnectionCount>>,
+    /// Channel for sending CPU PSI info.
+    pub cpu_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
 }
 
 /// Sets up a test and returns a [TestContext].
@@ -145,7 +147,14 @@ pub async fn setup() -> TestContext {
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
-    let app_state = state::init_app_state(ingress_stats_rx, egress_stats_rx, conn_count_rx)
+    let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
+    let receivers = EventReceivers {
+        ingress_events: ingress_stats_rx,
+        egress_events: egress_stats_rx,
+        connection_count: conn_count_rx,
+        cpu_psi: cpu_psi_rx,
+    };
+    let app_state = state::init_app_state(receivers)
         .await
         .expect("must initialize app state");
     let app = routes::init_routes(app_state);
@@ -155,5 +164,6 @@ pub async fn setup() -> TestContext {
         ingress_stats_tx,
         egress_stats_tx,
         conn_count_tx,
+        cpu_psi_tx,
     }
 }

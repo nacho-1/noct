@@ -5,6 +5,7 @@ use aya::{
 };
 use futures::{StreamExt, stream::FuturesUnordered};
 use noct_config::Config;
+use noct_web::EventReceivers;
 use tokio::{
     signal::{self, unix::SignalKind},
     sync::{broadcast, mpsc},
@@ -101,7 +102,13 @@ pub async fn run() -> anyhow::Result<()> {
     let (srtt_updates_tx, srtt_updates_rx) = mpsc::unbounded_channel();
     let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
-    let (cpu_psi_tx, mut cpu_psi_rx) = mpsc::unbounded_channel();
+    let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
+    let web_receivers = EventReceivers {
+        ingress_events: ingress_stats_rx,
+        egress_events: egress_stats_rx,
+        connection_count: conn_count_rx,
+        cpu_psi: cpu_psi_rx,
+    };
     tasks.extend(
         read_event_array::<noct_common::PacketEvent, noct_models::PacketEvent>(
             ingress_stats_map,
@@ -157,9 +164,7 @@ pub async fn run() -> anyhow::Result<()> {
     tasks.push(join_task(
         tokio::spawn(noct_web::run(
             config.server,
-            ingress_stats_rx,
-            egress_stats_rx,
-            conn_count_rx,
+            web_receivers,
             shutdown_tx.subscribe(),
         )),
         "web server",
@@ -177,16 +182,6 @@ pub async fn run() -> anyhow::Result<()> {
             noct_db::log_batch::<noct_db::rows::conn_retrans::ConnectionRetrans>,
         )),
         "srtt event batcher",
-    ));
-    tasks.push(join_task(
-        tokio::spawn(async move {
-            while let Some(msg) = cpu_psi_rx.recv().await {
-                tracing::debug!("CPU PSI: {:?}", msg.event);
-            }
-
-            Ok(())
-        }),
-        "cpu pressure logger",
     ));
 
     // Wait for application shutdown.

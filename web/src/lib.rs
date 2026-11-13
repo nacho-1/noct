@@ -1,5 +1,5 @@
 use noct_config::ServerConfig;
-use noct_models::{ConnectionCount, EventMsg, PacketEvent};
+use noct_models::{ConnectionCount, EventMsg, PacketEvent, PressureInfo};
 use tokio::{
     net::TcpListener,
     sync::{broadcast, mpsc::UnboundedReceiver},
@@ -14,6 +14,14 @@ pub mod routes;
 /// Contains the application's state definitions and functionality.
 pub mod state;
 
+/// Grouping of the event channels expected by the web server.
+pub struct EventReceivers {
+    pub ingress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
+    pub egress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
+    pub connection_count: UnboundedReceiver<EventMsg<ConnectionCount>>,
+    pub cpu_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
+}
+
 /// Runs the web server.
 ///
 /// This function does all the work to initialize and run the web server:
@@ -23,12 +31,10 @@ pub mod state;
 /// 3. Start listening for requests on the configured interface and port.
 pub async fn run(
     config: ServerConfig,
-    ingress_stats_rx: UnboundedReceiver<EventMsg<PacketEvent>>,
-    egress_stats_rx: UnboundedReceiver<EventMsg<PacketEvent>>,
-    conn_count_rx: UnboundedReceiver<EventMsg<ConnectionCount>>,
+    receivers: EventReceivers,
     mut shutdown: broadcast::Receiver<()>,
 ) -> anyhow::Result<()> {
-    let app_state = state::init_app_state(ingress_stats_rx, egress_stats_rx, conn_count_rx).await?;
+    let app_state = state::init_app_state(receivers).await?;
     let app = routes::init_routes(app_state);
 
     let addr = config.addr();
