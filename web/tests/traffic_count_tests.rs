@@ -12,7 +12,7 @@ use crate::common::{TEMPLATE_PACKET_EVENT, send_event};
 mod common;
 
 #[noct_macros::test]
-async fn test_empty_metrics(context: &TestContext) {
+async fn test_initial_state(context: &TestContext) {
     let response = context.app.request("/metrics").send().await;
 
     assert_eq!(response.status(), StatusCode::OK);

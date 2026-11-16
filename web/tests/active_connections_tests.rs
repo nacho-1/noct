@@ -7,6 +7,19 @@ use crate::common::send_event;
 mod common;
 
 #[noct_macros::test]
+async fn test_initial_state(context: &TestContext) {
+    let response = context.app.request("/metrics").send().await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let metrics = response.into_body().into_bytes().await;
+    let metrics = String::from_utf8(metrics.to_vec()).unwrap();
+
+    assert!(metrics.contains("active_connections{addressing=\"IPv4\"} 0"));
+    assert!(metrics.contains("active_connections{addressing=\"IPv6\"} 0"));
+}
+
+#[noct_macros::test]
 async fn test_single_connection_ip4(context: &TestContext) {
     let event = ConnectionCount {
         addr_type: AddrType::IPv4,

@@ -110,15 +110,17 @@ async fn read_psi(
                     counter
                         .with_label_values(&[psi_type])
                         .inc_by(diff);
+
+                    current[i] = psi.total;
                 }
                 None => {
                     counter
                         .with_label_values(&[psi_type])
                         .reset();
+
+                    current[i] = 0;
                 }
             }
-
-            current[i] = psi.total;
 
             for (window, value) in [
                 ("10", psi.avg10),
@@ -128,6 +130,12 @@ async fn read_psi(
                     .with_label_values(&[psi_type, window])
                     .set(value);
             }
+        }
+
+        // Same as read_traffic_events
+        #[cfg(feature = "test-helpers")]
+        if let Some(ack) = msg.ack {
+            let _ = ack.send(());
         }
     }
 }
