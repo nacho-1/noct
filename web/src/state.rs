@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
-use noct_models::{ConnectionCount, EventMsg, IpProto, PacketEvent};
-use prometheus::{IntCounterVec, IntGaugeVec, Opts, Registry, proto::MetricFamily};
+use anyhow::Ok;
+use noct_models::{ConnectionCount, EventMsg, IpProto, PacketEvent, PressureInfo};
+use prometheus::{GaugeVec, IntCounterVec, IntGaugeVec, Opts, Registry, proto::MetricFamily};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::EventReceivers;
@@ -36,14 +37,21 @@ pub async fn init_app_state(
         init_traffic_counter("outgoing_traffic_count", "Total amount of outgoing traffic")?;
     let active_conns =
         init_connections_gauge("active_connections", "Number of active connections")?;
+    let cpu_psi_ratio =
+        init_psi_ratio_gauge("cpu_psi_ratio", "CPU stall time ratio")?;
+    let cpu_psi_total =
+        init_psi_total_counter("cpu_psi_total", "CPU total stall time")?;
 
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
     registry.register(Box::new(active_conns.clone()))?;
+    registry.register(Box::new(cpu_psi_ratio.clone()))?;
+    registry.register(Box::new(cpu_psi_total.clone()))?;
 
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
     tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
+    tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
 
     Ok(AppState { registry })
 }
@@ -87,6 +95,43 @@ async fn read_active_connections(
     }
 }
 
+/// Updates PSI metrics.
+async fn read_psi(
+    mut rx: UnboundedReceiver<EventMsg<PressureInfo>>,
+    gauge: GaugeVec,
+    counter: IntCounterVec,
+) {
+    let mut current = [0u64; 2];
+
+    while let Some(msg) = rx.recv().await {
+        for (i, (psi_type, psi)) in [("some", msg.event.some), ("full", msg.event.full)].into_iter().enumerate() {
+            match psi.total.checked_sub(current[i]) {
+                Some(diff) => {
+                    counter
+                        .with_label_values(&[psi_type])
+                        .inc_by(diff);
+                }
+                None => {
+                    counter
+                        .with_label_values(&[psi_type])
+                        .reset();
+                }
+            }
+
+            current[i] = psi.total;
+
+            for (window, value) in [
+                ("10", psi.avg10),
+                ("60", psi.avg60),
+                ("300", psi.avg300)] {
+                gauge
+                    .with_label_values(&[psi_type, window])
+                    .set(value);
+            }
+        }
+    }
+}
+
 /// Initializes a counter for traffic bytes.
 ///
 /// Needed so that it already starts with the protocol values on 0,
@@ -116,4 +161,28 @@ fn init_connections_gauge(name: &str, help: &str) -> anyhow::Result<IntGaugeVec>
     }
 
     Ok(gauge)
+}
+
+/// Initializes a gauge for PSI.
+fn init_psi_ratio_gauge(name: &str, help: &str) -> anyhow::Result<GaugeVec> {
+    let gauge = GaugeVec::new(Opts::new(name, help), &["type", "window"])?;
+
+    for psi_type in ["some", "full"] {
+        for window in ["10", "60", "300"] {
+            gauge.with_label_values(&[psi_type, window]);
+        }
+    }
+
+    Ok(gauge)
+}
+
+/// Initializes a counter for total stall time.
+fn init_psi_total_counter(name: &str, help: &str) -> anyhow::Result<IntCounterVec> {
+    let counter = IntCounterVec::new(Opts::new(name, help), &["type"])?;
+
+    for psi_type in ["some", "full"] {
+        counter.with_label_values(&[psi_type]);
+    }
+
+    Ok(counter)
 }
