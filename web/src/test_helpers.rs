@@ -135,6 +135,10 @@ pub struct TestContext {
     pub conn_count_tx: UnboundedSender<EventMsg<ConnectionCount>>,
     /// Channel for sending CPU PSI info.
     pub cpu_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending memory PSI info.
+    pub mem_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending IO PSI info.
+    pub io_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
 }
 
 /// Sets up a test and returns a [TestContext].
@@ -148,11 +152,15 @@ pub async fn setup() -> TestContext {
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
+    let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
+    let (io_psi_tx, io_psi_rx) = mpsc::unbounded_channel();
     let receivers = EventReceivers {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
         connection_count: conn_count_rx,
         cpu_psi: cpu_psi_rx,
+        mem_psi: mem_psi_rx,
+        io_psi: io_psi_rx,
     };
     let app_state = state::init_app_state(receivers)
         .await
@@ -165,5 +173,7 @@ pub async fn setup() -> TestContext {
         egress_stats_tx,
         conn_count_tx,
         cpu_psi_tx,
+        mem_psi_tx,
+        io_psi_tx,
     }
 }

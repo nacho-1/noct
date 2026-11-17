@@ -20,6 +20,8 @@ pub struct EventReceivers {
     pub egress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
     pub connection_count: UnboundedReceiver<EventMsg<ConnectionCount>>,
     pub cpu_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
+    pub mem_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
+    pub io_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
 }
 
 /// Runs the web server.

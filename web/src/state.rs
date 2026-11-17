@@ -41,17 +41,31 @@ pub async fn init_app_state(
         init_psi_ratio_gauge("cpu_psi_ratio", "CPU stall time ratio")?;
     let cpu_psi_total =
         init_psi_total_counter("cpu_psi_total", "CPU total stall time")?;
+    let mem_psi_ratio =
+        init_psi_ratio_gauge("mem_psi_ratio", "Memory stall time ratio")?;
+    let mem_psi_total =
+        init_psi_total_counter("mem_psi_total", "Memory total stall time")?;
+    let io_psi_ratio =
+        init_psi_ratio_gauge("io_psi_ratio", "IO stall time ratio")?;
+    let io_psi_total =
+        init_psi_total_counter("io_psi_total", "IO total stall time")?;
 
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
     registry.register(Box::new(active_conns.clone()))?;
     registry.register(Box::new(cpu_psi_ratio.clone()))?;
     registry.register(Box::new(cpu_psi_total.clone()))?;
+    registry.register(Box::new(mem_psi_ratio.clone()))?;
+    registry.register(Box::new(mem_psi_total.clone()))?;
+    registry.register(Box::new(io_psi_ratio.clone()))?;
+    registry.register(Box::new(io_psi_total.clone()))?;
 
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
     tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
     tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
+    tokio::spawn(read_psi(receivers.mem_psi, mem_psi_ratio, mem_psi_total));
+    tokio::spawn(read_psi(receivers.io_psi, io_psi_ratio, io_psi_total));
 
     Ok(AppState { registry })
 }
