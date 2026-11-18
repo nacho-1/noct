@@ -68,7 +68,6 @@ pub async fn run() -> anyhow::Result<()> {
     // TODO: Remove unwraps and use anyhow context.
     let ingress_stats_map = PerfEventArray::try_from(ebpf.take_map("RX_STATS").unwrap())?;
     let egress_stats_map = PerfEventArray::try_from(ebpf.take_map("TX_STATS").unwrap())?;
-    let srtt_updates_map = PerfEventArray::try_from(ebpf.take_map("SRTT_UPDATES").unwrap())?;
     let retransmissions_map = PerfEventArray::try_from(ebpf.take_map("RETRANSMISSIONS").unwrap())?;
     let conn_counter: Array<_, u32> = Array::try_from(ebpf.take_map("CONN_COUNT").unwrap())?;
 
@@ -99,8 +98,7 @@ pub async fn run() -> anyhow::Result<()> {
     // in userspace.
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
-    let (srtt_updates_tx, srtt_updates_rx) = mpsc::unbounded_channel();
-    let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
+    let (retrans_tx, _retrans_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
@@ -130,15 +128,6 @@ pub async fn run() -> anyhow::Result<()> {
         )?
         .into_iter()
         .map(|handle| join_task(handle, "egress traffic reader")),
-    );
-    tasks.extend(
-        read_event_array::<noct_common::ConnectionSRTT, noct_models::ConnectionSRTT>(
-            srtt_updates_map,
-            srtt_updates_tx,
-            shutdown_tx.subscribe(),
-        )?
-        .into_iter()
-        .map(|handle| join_task(handle, "srtt reader")),
     );
     tasks.extend(
         read_event_array::<noct_common::ConnectionRetrans, noct_models::ConnectionRetrans>(
@@ -188,20 +177,6 @@ pub async fn run() -> anyhow::Result<()> {
             shutdown_tx.subscribe(),
         )),
         "web server",
-    ));
-    tasks.push(join_task(
-        tokio::spawn(noct_db::batcher(
-            srtt_updates_rx,
-            noct_db::log_batch::<noct_db::rows::conn_srtt::ConnectionSRTT>,
-        )),
-        "srtt event batcher",
-    ));
-    tasks.push(join_task(
-        tokio::spawn(noct_db::batcher(
-            retrans_rx,
-            noct_db::log_batch::<noct_db::rows::conn_retrans::ConnectionRetrans>,
-        )),
-        "srtt event batcher",
     ));
 
     // Wait for application shutdown.

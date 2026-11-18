@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "common",
-    "config", "db",
+    "config",
     "ebpf",
     "macros",
     "models",
