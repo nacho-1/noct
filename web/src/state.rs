@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::Ok;
-use noct_models::{ConnectionCount, EventMsg, IpProto, PacketEvent, PressureInfo};
+use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, IpProto, PacketEvent, PressureInfo};
 use prometheus::{GaugeVec, IntCounterVec, IntGaugeVec, Opts, Registry, proto::MetricFamily};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -35,6 +35,8 @@ pub async fn init_app_state(
         init_traffic_counter("incoming_traffic_count", "Total amount of incoming traffic")?;
     let out_traffic =
         init_traffic_counter("outgoing_traffic_count", "Total amount of outgoing traffic")?;
+    let retransmissions =
+        init_retrans_counter("retransmission_count", "Number of segments retransmitted")?;
     let active_conns =
         init_connections_gauge("active_connections", "Number of active connections")?;
     let cpu_psi_ratio =
@@ -52,6 +54,7 @@ pub async fn init_app_state(
 
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
+    registry.register(Box::new(retransmissions.clone()))?;
     registry.register(Box::new(active_conns.clone()))?;
     registry.register(Box::new(cpu_psi_ratio.clone()))?;
     registry.register(Box::new(cpu_psi_total.clone()))?;
@@ -62,6 +65,7 @@ pub async fn init_app_state(
 
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
+    tokio::spawn(read_retrans_events(receivers.retrans_events, retransmissions));
     tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
     tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
     tokio::spawn(read_psi(receivers.mem_psi, mem_psi_ratio, mem_psi_total));
@@ -83,6 +87,25 @@ async fn read_traffic_events(
 
         // Feature to be able to sync tests.
         // Basically wait till the counters are updated to perform checks.
+        #[cfg(feature = "test-helpers")]
+        if let Some(ack) = msg.ack {
+            let _ = ack.send(());
+        }
+    }
+}
+
+/// Updates the retransmission counter.
+async fn read_retrans_events(
+    mut rx: UnboundedReceiver<EventMsg<ConnectionRetrans>>,
+    counter: IntCounterVec,
+) {
+    while let Some(msg) = rx.recv().await {
+        let addr_type = if msg.event.dst_addr.is_ipv4() {"IPv4"} else {"IPv6"};
+        counter
+            .with_label_values(&[addr_type])
+            .inc_by(msg.event.segments as u64);
+
+        // Same as read_traffic_events
         #[cfg(feature = "test-helpers")]
         if let Some(ack) = msg.ack {
             let _ = ack.send(());
@@ -169,6 +192,17 @@ fn init_traffic_counter(name: &str, help: &str) -> anyhow::Result<IntCounterVec>
         IpProto::Other.to_string(),
     ] {
         counter.with_label_values(&[proto]);
+    }
+
+    Ok(counter)
+}
+
+/// Initializes a counter for retransmitted segments.
+fn init_retrans_counter(name: &str, help: &str) -> anyhow::Result<IntCounterVec> {
+    let counter = IntCounterVec::new(Opts::new(name, help), &["addressing"])?;
+
+    for addr_type in ["IPv4", "IPv6"] {
+        counter.with_label_values(&[addr_type]);
     }
 
     Ok(counter)

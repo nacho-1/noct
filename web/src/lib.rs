@@ -1,5 +1,5 @@
 use noct_config::ServerConfig;
-use noct_models::{ConnectionCount, EventMsg, PacketEvent, PressureInfo};
+use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, PacketEvent, PressureInfo};
 use tokio::{
     net::TcpListener,
     sync::{broadcast, mpsc::UnboundedReceiver},
@@ -18,6 +18,7 @@ pub mod state;
 pub struct EventReceivers {
     pub ingress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
     pub egress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
+    pub retrans_events: UnboundedReceiver<EventMsg<ConnectionRetrans>>,
     pub connection_count: UnboundedReceiver<EventMsg<ConnectionCount>>,
     pub cpu_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
     pub mem_psi: UnboundedReceiver<EventMsg<PressureInfo>>,

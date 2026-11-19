@@ -98,7 +98,7 @@ pub async fn run() -> anyhow::Result<()> {
     // in userspace.
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
-    let (retrans_tx, _retrans_rx) = mpsc::unbounded_channel();
+    let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
@@ -106,6 +106,7 @@ pub async fn run() -> anyhow::Result<()> {
     let web_receivers = EventReceivers {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
+        retrans_events: retrans_rx,
         connection_count: conn_count_rx,
         cpu_psi: cpu_psi_rx,
         mem_psi: mem_psi_rx,
