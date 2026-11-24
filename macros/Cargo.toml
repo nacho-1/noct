@@ -8,6 +8,10 @@ publish = false
 [lib]
 proc-macro = true
 
+[features]
+test-helpers = []
+
 [dependencies]
+proc-macro2 = { workspace = true }
 quote = { workspace = true, default-features = true }
 syn = { workspace = true, default-features = true, features = ["full"] }

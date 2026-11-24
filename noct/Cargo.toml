@@ -12,6 +12,7 @@ test-helpers = ["dep:etherparse"]
 noct-common = { path = "../common", features = ["user"] }
 noct-config = { path = "../config" }
 #noct-db = { path = "../db" }
+noct-macros = { path = "../macros" }
 noct-models = { path = "../models" }
 noct-web = { path = "../web" }
 

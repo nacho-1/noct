@@ -1,7 +1,8 @@
-//! The ecl-macros crate contains the `test` macro.
+//! The noct-macros crate contains utility macros.
 
 use proc_macro::TokenStream;
 use quote::quote;
+#[cfg(feature = "test-helpers")]
 use syn::{ItemFn, parse_macro_input};
 
 /// Used to mark an application test.
@@ -9,6 +10,7 @@ use syn::{ItemFn, parse_macro_input};
 /// Test functions marked with this attribute receive a [`noct-web::test_helpers::TestContext`]
 /// struct via which they get access a preconfigured instance of the application.
 /// The application instance is extended with convenience methods for making requests from the test.
+#[cfg(feature = "test-helpers")]
 #[proc_macro_attribute]
 pub fn test(_: TokenStream, item: TokenStream) -> TokenStream {
     let input = parse_macro_input!(item as ItemFn);
@@ -36,4 +38,28 @@ pub fn test(_: TokenStream, item: TokenStream) -> TokenStream {
     );
 
     TokenStream::from(output)
+}
+
+/// Used as a stand in for [tokio::select] inside loops.
+///
+/// Expands into
+/// ```
+/// loop {
+///     tokio::select! {
+///         ...
+///     }
+/// }
+/// ```
+#[proc_macro]
+pub fn loop_select(input: TokenStream) -> TokenStream {
+    let input = proc_macro2::TokenStream::from(input);
+
+    quote! {
+        loop {
+            tokio::select! {
+                #input
+            }
+        }
+    }
+    .into()
 }

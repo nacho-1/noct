@@ -11,22 +11,20 @@ pub fn collect_psi(
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
 
-        loop {
-            tokio::select! {
-                _ = ticker.tick() => {
-                    let contents = tokio::fs::read_to_string(&path).await?;
-                    let Some(psi) = PressureInfo::from_str(&contents) else {
-                        continue;
-                    };
-                    if let Err(_) = sender.send(EventMsg::new(psi)) {
-                        return Ok(());
-                    }
-                }
-
-                _ = shutdown.recv() => {
-                    return Ok(());
+        noct_macros::loop_select!(
+            _ = ticker.tick() => {
+                let contents = tokio::fs::read_to_string(&path).await?;
+                let Some(psi) = PressureInfo::from_str(&contents) else {
+                    continue;
+                };
+                if let Err(_) = sender.send(EventMsg::new(psi)) {
+                    break;
                 }
             }
-        }
+
+            _ = shutdown.recv() => break,
+        );
+
+        Ok(())
     })
 }
