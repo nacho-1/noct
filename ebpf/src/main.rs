@@ -11,15 +11,8 @@ use core::{
 
 use aya_ebpf::{
     bindings::{
-        BPF_NOEXIST, BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB, BPF_SOCK_OPS_PASSIVE_ESTABLISHED_CB,
-        BPF_SOCK_OPS_RETRANS_CB, BPF_SOCK_OPS_RETRANS_CB_FLAG, BPF_SOCK_OPS_RTT_CB,
-        BPF_SOCK_OPS_RTT_CB_FLAG, BPF_SOCK_OPS_STATE_CB, BPF_SOCK_OPS_STATE_CB_FLAG,
-        BPF_TCP_ESTABLISHED,
-    },
-    helpers::generated::{bpf_get_socket_cookie, bpf_sock_ops_cb_flags_set},
-    macros::{cgroup_skb, map, sock_ops},
-    maps::{Array, HashMap, PerfEventArray},
-    programs::{SkBuffContext, SockOpsContext},
+        BPF_EXIST, BPF_NOEXIST, BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB, BPF_SOCK_OPS_PASSIVE_ESTABLISHED_CB, BPF_SOCK_OPS_RETRANS_CB, BPF_SOCK_OPS_RETRANS_CB_FLAG, BPF_SOCK_OPS_RTT_CB, BPF_SOCK_OPS_RTT_CB_FLAG, BPF_SOCK_OPS_STATE_CB, BPF_SOCK_OPS_STATE_CB_FLAG, BPF_TCP_ESTABLISHED,
+    }, helpers::generated::{bpf_get_socket_cookie, bpf_sock_ops_cb_flags_set}, macros::{cgroup_skb, map, sock_ops}, maps::{Array, HashMap, PerfEventArray}, programs::{SkBuffContext, SockOpsContext},
 };
 use aya_log_ebpf::error;
 use network_types::{
@@ -29,7 +22,7 @@ use network_types::{
     udp::UdpHdr,
 };
 use noct_common::{
-    ConnectionRetrans, ConnectionSRTT, IP4_ADDR_TYPE, IP4_CONN_POS, IP6_ADDR_TYPE, IP6_CONN_POS,
+    ConnectionRetrans, IP4_ADDR_TYPE, IP4_CONN_POS, IP6_ADDR_TYPE, IP6_CONN_POS,
     PacketEvent,
 };
 
@@ -50,21 +43,17 @@ static RX_STATS: PerfEventArray<PacketEvent> = PerfEventArray::new(0);
 #[map]
 static TX_STATS: PerfEventArray<PacketEvent> = PerfEventArray::new(0);
 
-/// Array for transmitting connection SRTT values.
-#[map]
-static SRTT_UPDATES: PerfEventArray<ConnectionSRTT> = PerfEventArray::new(0);
-
 /// Array for transmitting connection TCP retransmissions.
 #[map]
 static RETRANSMISSIONS: PerfEventArray<ConnectionRetrans> = PerfEventArray::new(0);
 
-/// Map for tracking active connections.
+/// Map of active connections.
 ///
-/// Mainly used for cases when the program is started
-/// on systems that already have established connections,
-/// as to not operate on un-tracked connections.
+/// Key is the socket cookie, value is the latest SRTT value.
+/// In cases when the program is started on systems that already have established connections,
+/// these are not tracked.
 #[map]
-static ACTIVE_CONNS: HashMap<u64, u8> = HashMap::with_max_entries(65535, 0);
+static ACTIVE_CONNS: HashMap<u64, u32> = HashMap::with_max_entries(65535, 0);
 
 /// Counter of active connections.
 ///
@@ -290,7 +279,7 @@ fn process_conn_established(ctx: SockOpsContext) {
     // for `bpf_get_socket_cookie`.
     let cookie = unsafe { bpf_get_socket_cookie(ctx.ops as *mut _) };
 
-    if ACTIVE_CONNS.insert(cookie, 1, BPF_NOEXIST as u64).is_ok() {
+    if ACTIVE_CONNS.insert(cookie, 0, BPF_NOEXIST as u64).is_ok() {
         if let Some(counter) = CONN_COUNT.get_ptr_mut(array_pos) {
             // From what I could find this is the main way of doing atomic addition
             // see aya/test/integration-ebpf/src/kprobe.rs.
@@ -347,7 +336,7 @@ fn process_conn_state_change(ctx: SockOpsContext) {
 /// Process an RTT update.
 ///
 /// When the kernel updates de srtt of a connection,
-/// send the value to userspace.
+/// update its value in the active connections map.
 #[inline(always)]
 fn process_rtt_update(ctx: SockOpsContext) {
     // Context has srtt stored 3 bits shifted left in microseconds.
@@ -356,31 +345,13 @@ fn process_rtt_update(ctx: SockOpsContext) {
     // provided by the kernel eBPF runtime for this execution context.
     let srtt = unsafe { (*ctx.ops).srtt_us >> 3 };
 
-    let conn_srtt = match ctx.family() {
-        AF_INET => ConnectionSRTT {
-            src_addr: noct_common::encode_ip4_addr(Ipv4Addr::from_bits(ctx.local_ip4().to_be())),
-            dst_addr: noct_common::encode_ip4_addr(Ipv4Addr::from_bits(ctx.remote_ip4().to_be())),
-            src_port: ctx.local_port() as u16,
-            dst_port: u32::from_be(ctx.remote_port()) as u16,
-            srtt,
-            addr_type: IP4_ADDR_TYPE,
-            _pad: [0; 3],
-        },
-        AF_INET6 => ConnectionSRTT {
-            src_addr: get_local_ip6(&ctx),
-            dst_addr: get_remote_ip6(&ctx),
-            src_port: ctx.local_port() as u16,
-            dst_port: u32::from_be(ctx.remote_port()) as u16,
-            srtt,
-            addr_type: IP6_ADDR_TYPE,
-            _pad: [0; 3],
-        },
-        _ => {
-            return;
-        }
-    };
+    // SAFETY: `ctx.ops` is a valid, non-null pointer to `bpf_sock_ops` structure
+    // provided by the kernel eBPF runtime for this execution context,
+    // which is acceptable as the context pointer (`*mut c_void`)
+    // for `bpf_get_socket_cookie`.
+    let cookie = unsafe { bpf_get_socket_cookie(ctx.ops as *mut _) };
 
-    SRTT_UPDATES.output(&ctx, conn_srtt, 0);
+    let _ = ACTIVE_CONNS.insert(cookie, srtt, BPF_EXIST as u64);
 }
 
 /// Process connection TCP retransmissions.

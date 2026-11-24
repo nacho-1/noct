@@ -1,7 +1,7 @@
 use anyhow::Context;
 use aya::{
     Ebpf,
-    maps::{Array, PerfEventArray},
+    maps::{Array, HashMap as BpfHashMap, PerfEventArray},
 };
 use futures::{StreamExt, stream::FuturesUnordered};
 use noct_config::Config;
@@ -20,6 +20,8 @@ mod collectors;
 mod ebpf_helpers;
 
 pub use ebpf_helpers::{read_event_array, watch_conn_count};
+
+use crate::ebpf_helpers::calc_avg_srtt;
 
 /// Initializes tracing.
 ///
@@ -69,6 +71,7 @@ pub async fn run() -> anyhow::Result<()> {
     let ingress_stats_map = PerfEventArray::try_from(ebpf.take_map("RX_STATS").unwrap())?;
     let egress_stats_map = PerfEventArray::try_from(ebpf.take_map("TX_STATS").unwrap())?;
     let retransmissions_map = PerfEventArray::try_from(ebpf.take_map("RETRANSMISSIONS").unwrap())?;
+    let active_conns: BpfHashMap<_, u64, u32> = BpfHashMap::try_from(ebpf.take_map("ACTIVE_CONNS").unwrap())?;
     let conn_counter: Array<_, u32> = Array::try_from(ebpf.take_map("CONN_COUNT").unwrap())?;
 
     // Load the eBPF programs into the kernel at this point.
@@ -99,6 +102,7 @@ pub async fn run() -> anyhow::Result<()> {
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
     let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
+    let (srtt_tx, srtt_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
@@ -107,6 +111,7 @@ pub async fn run() -> anyhow::Result<()> {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
         retrans_events: retrans_rx,
+        average_srtt: srtt_rx,
         connection_count: conn_count_rx,
         cpu_psi: cpu_psi_rx,
         mem_psi: mem_psi_rx,
@@ -139,6 +144,14 @@ pub async fn run() -> anyhow::Result<()> {
         .into_iter()
         .map(|handle| join_task(handle, "retransmissions reader")),
     );
+    tasks.push(join_task(
+        tokio::spawn(calc_avg_srtt(
+            active_conns,
+            srtt_tx,
+            shutdown_tx.subscribe(),
+        )),
+        "srtt reader",
+    ));
     tasks.push(join_task(
         tokio::spawn(watch_conn_count(
             conn_counter,

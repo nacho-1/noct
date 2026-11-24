@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Ok;
 use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, IpProto, PacketEvent, PressureInfo};
-use prometheus::{GaugeVec, IntCounterVec, IntGaugeVec, Opts, Registry, proto::MetricFamily};
+use prometheus::{GaugeVec, IntCounterVec, IntGauge, IntGaugeVec, Opts, Registry, proto::MetricFamily};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::EventReceivers;
@@ -37,6 +37,8 @@ pub async fn init_app_state(
         init_traffic_counter("outgoing_traffic_count", "Total amount of outgoing traffic")?;
     let retransmissions =
         init_retrans_counter("retransmission_count", "Number of segments retransmitted")?;
+    let average_srtt =
+        IntGauge::new("average_srtt", "Average smooth RTT over all active connections")?;
     let active_conns =
         init_connections_gauge("active_connections", "Number of active connections")?;
     let cpu_psi_ratio =
@@ -55,6 +57,7 @@ pub async fn init_app_state(
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
     registry.register(Box::new(retransmissions.clone()))?;
+    registry.register(Box::new(average_srtt.clone()))?;
     registry.register(Box::new(active_conns.clone()))?;
     registry.register(Box::new(cpu_psi_ratio.clone()))?;
     registry.register(Box::new(cpu_psi_total.clone()))?;
@@ -66,6 +69,7 @@ pub async fn init_app_state(
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
     tokio::spawn(read_retrans_events(receivers.retrans_events, retransmissions));
+    tokio::spawn(read_srtt(receivers.average_srtt, average_srtt));
     tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
     tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
     tokio::spawn(read_psi(receivers.mem_psi, mem_psi_ratio, mem_psi_total));
@@ -104,6 +108,22 @@ async fn read_retrans_events(
         counter
             .with_label_values(&[addr_type])
             .inc_by(msg.event.segments as u64);
+
+        // Same as read_traffic_events
+        #[cfg(feature = "test-helpers")]
+        if let Some(ack) = msg.ack {
+            let _ = ack.send(());
+        }
+    }
+}
+
+/// Updates the average SRTT gauge.
+async fn read_srtt(
+    mut rx: UnboundedReceiver<EventMsg<u32>>,
+    gauge: IntGauge,
+) {
+    while let Some(msg) = rx.recv().await {
+        gauge.set(i64::from(msg.event));
 
         // Same as read_traffic_events
         #[cfg(feature = "test-helpers")]

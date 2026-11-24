@@ -4,7 +4,7 @@ use anyhow::Context as _;
 use aya::{
     Ebpf,
     maps::{
-        Array, MapData, PerfEventArray,
+        Array, HashMap as BpfHashMap, MapData, PerfEventArray,
         perf::{PerfEvent, PerfEventArrayBuffer},
     },
     programs::{CgroupAttachMode, CgroupSkb, CgroupSkbAttachType, SockOps},
@@ -181,6 +181,53 @@ pub async fn watch_conn_count(
             }
         }
     }
+}
+
+/// Periodically calculates average SRTT over active connections.
+///
+/// Reads the active connections map and calculates the average SRTT.
+pub async fn calc_avg_srtt(
+    map: BpfHashMap<MapData, u64, u32>,
+    sender: UnboundedSender<EventMsg<u32>>,
+    mut shutdown: broadcast::Receiver<()>,
+) -> anyhow::Result<()> {
+    let mut ticker = tokio::time::interval(Duration::from_secs(1));
+
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                let mut sum: u64 = 0;
+                let mut count: u64 = 0;
+
+                for entry in map.iter() {
+                    match entry {
+                        Ok((_, val)) => {
+                            if val > 0 {
+                                sum += val as u64;
+                                count += 1;
+                            }
+                        }
+                        Err(e) => {
+                            tracing::warn!("failed to read connections map: {e}");
+                        }
+                    }
+                }
+
+                if count > 0 {
+                    // Since each element is u32, average will fit in u32.
+                    let avg = (sum / count) as u32;
+
+                    if sender.send(EventMsg::new(avg)).is_err() {
+                        break;
+                    }
+                }
+            }
+
+            _ = shutdown.recv() => break,
+        }
+    }
+
+    Ok(())
 }
 
 /// Initializes the eBPF logger.

@@ -19,6 +19,7 @@ pub struct EventReceivers {
     pub ingress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
     pub egress_events: UnboundedReceiver<EventMsg<PacketEvent>>,
     pub retrans_events: UnboundedReceiver<EventMsg<ConnectionRetrans>>,
+    pub average_srtt: UnboundedReceiver<EventMsg<u32>>,
     pub connection_count: UnboundedReceiver<EventMsg<ConnectionCount>>,
     pub cpu_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
     pub mem_psi: UnboundedReceiver<EventMsg<PressureInfo>>,

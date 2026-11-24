@@ -133,6 +133,8 @@ pub struct TestContext {
     pub egress_stats_tx: UnboundedSender<EventMsg<PacketEvent>>,
     /// Channel for sending retransmission events.
     pub retrans_tx: UnboundedSender<EventMsg<ConnectionRetrans>>,
+    /// Channel for sending updates to average SRTT.
+    pub srtt_tx: UnboundedSender<EventMsg<u32>>,
     /// Channel for sending updates to the connection counter.
     pub conn_count_tx: UnboundedSender<EventMsg<ConnectionCount>>,
     /// Channel for sending CPU PSI info.
@@ -153,6 +155,7 @@ pub async fn setup() -> TestContext {
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
     let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
+    let (srtt_tx, srtt_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
@@ -161,6 +164,7 @@ pub async fn setup() -> TestContext {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
         retrans_events: retrans_rx,
+        average_srtt: srtt_rx,
         connection_count: conn_count_rx,
         cpu_psi: cpu_psi_rx,
         mem_psi: mem_psi_rx,
@@ -176,6 +180,7 @@ pub async fn setup() -> TestContext {
         ingress_stats_tx,
         egress_stats_tx,
         retrans_tx,
+        srtt_tx,
         conn_count_tx,
         cpu_psi_tx,
         mem_psi_tx,
