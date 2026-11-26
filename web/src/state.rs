@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyhow::Ok;
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, IpProto, PacketEvent, PressureInfo};
-use prometheus::{GaugeVec, IntCounterVec, IntGauge, IntGaugeVec, Opts, Registry, proto::MetricFamily};
+use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, IpProto, MemStats, PacketEvent, PressureInfo};
+use prometheus::{GaugeVec, IntCounterVec, IntGauge, IntGaugeVec, Opts, Registry, core::GenericGauge, proto::MetricFamily};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::EventReceivers;
@@ -53,6 +53,10 @@ pub async fn init_app_state(
         init_psi_ratio_gauge("io_psi_ratio", "IO stall time ratio")?;
     let io_psi_total =
         init_psi_total_counter("io_psi_total", "IO total stall time")?;
+    let mem_total =
+        GenericGauge::<prometheus::core::AtomicU64>::new("mem_use_total", "Total memory in use")?;
+    let mem_reclaimable =
+        GenericGauge::<prometheus::core::AtomicU64>::new("mem_reclaimable_total", "Total easily reclaimable memory")?;
 
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
@@ -65,6 +69,8 @@ pub async fn init_app_state(
     registry.register(Box::new(mem_psi_total.clone()))?;
     registry.register(Box::new(io_psi_ratio.clone()))?;
     registry.register(Box::new(io_psi_total.clone()))?;
+    registry.register(Box::new(mem_total.clone()))?;
+    registry.register(Box::new(mem_reclaimable.clone()))?;
 
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
@@ -74,6 +80,7 @@ pub async fn init_app_state(
     tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
     tokio::spawn(read_psi(receivers.mem_psi, mem_psi_ratio, mem_psi_total));
     tokio::spawn(read_psi(receivers.io_psi, io_psi_ratio, io_psi_total));
+    tokio::spawn(read_mem_stats(receivers.mem_stats, mem_total, mem_reclaimable));
 
     Ok(AppState { registry })
 }
@@ -190,6 +197,23 @@ async fn read_psi(
         }
 
         // Same as read_traffic_events
+        #[cfg(feature = "test-helpers")]
+        if let Some(ack) = msg.ack {
+            let _ = ack.send(());
+        }
+    }
+}
+
+/// Updates memory stats metrics.
+async fn read_mem_stats(
+    mut rx: UnboundedReceiver<EventMsg<MemStats>>,
+    mem_total: GenericGauge<prometheus::core::AtomicU64>,
+    mem_reclaimable: GenericGauge<prometheus::core::AtomicU64>,
+) {
+    while let Some(msg) = rx.recv().await {
+        mem_total.set(msg.event.current);
+        mem_reclaimable.set(msg.event.reclaimable_memory());
+
         #[cfg(feature = "test-helpers")]
         if let Some(ack) = msg.ack {
             let _ = ack.send(());

@@ -5,7 +5,7 @@ use axum::{
     response::Response,
 };
 use hyper::{HeaderMap, Method};
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, PacketEvent, PressureInfo};
+use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tower::ServiceExt;
 
@@ -143,6 +143,8 @@ pub struct TestContext {
     pub mem_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
     /// Channel for sending IO PSI info.
     pub io_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending memory info.
+    pub mem_stats_tx: UnboundedSender<EventMsg<MemStats>>,
 }
 
 /// Sets up a test and returns a [TestContext].
@@ -160,6 +162,7 @@ pub async fn setup() -> TestContext {
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
     let (io_psi_tx, io_psi_rx) = mpsc::unbounded_channel();
+    let (mem_stats_tx, mem_stats_rx) = mpsc::unbounded_channel();
     let receivers = EventReceivers {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
@@ -169,10 +172,13 @@ pub async fn setup() -> TestContext {
         cpu_psi: cpu_psi_rx,
         mem_psi: mem_psi_rx,
         io_psi: io_psi_rx,
+        mem_stats: mem_stats_rx,
     };
+
     let app_state = state::init_app_state(receivers)
         .await
         .expect("must initialize app state");
+
     let app = routes::init_routes(app_state);
 
     TestContext {
@@ -185,5 +191,6 @@ pub async fn setup() -> TestContext {
         cpu_psi_tx,
         mem_psi_tx,
         io_psi_tx,
+        mem_stats_tx,
     }
 }

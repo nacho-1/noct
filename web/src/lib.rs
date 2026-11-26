@@ -1,5 +1,5 @@
 use noct_config::ServerConfig;
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, PacketEvent, PressureInfo};
+use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo};
 use tokio::{
     net::TcpListener,
     sync::{broadcast, mpsc::UnboundedReceiver},
@@ -24,6 +24,7 @@ pub struct EventReceivers {
     pub cpu_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
     pub mem_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
     pub io_psi: UnboundedReceiver<EventMsg<PressureInfo>>,
+    pub mem_stats: UnboundedReceiver<EventMsg<MemStats>>,
 }
 
 /// Runs the web server.

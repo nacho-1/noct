@@ -107,6 +107,7 @@ pub async fn run() -> anyhow::Result<()> {
     let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
     let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
     let (io_psi_tx, io_psi_rx) = mpsc::unbounded_channel();
+    let (mem_stats_tx, mem_stats_rx) = mpsc::unbounded_channel();
     let web_receivers = EventReceivers {
         ingress_events: ingress_stats_rx,
         egress_events: egress_stats_rx,
@@ -116,6 +117,7 @@ pub async fn run() -> anyhow::Result<()> {
         cpu_psi: cpu_psi_rx,
         mem_psi: mem_psi_rx,
         io_psi: io_psi_rx,
+        mem_stats: mem_stats_rx,
     };
     tasks.extend(
         read_event_array::<noct_common::PacketEvent, noct_models::PacketEvent>(
@@ -183,6 +185,14 @@ pub async fn run() -> anyhow::Result<()> {
             shutdown_tx.subscribe(),
         ),
         "io pressure collector",
+    ));
+    tasks.push(join_task(
+        collectors::collect_mem_stats(
+            config.cgroup_path,
+            mem_stats_tx,
+            shutdown_tx.subscribe(),
+        ),
+        "memory stats collector",
     ));
     tasks.push(join_task(
         tokio::spawn(noct_web::run(
