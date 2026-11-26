@@ -46,11 +46,7 @@ pub fn collect_mem_stats(
                     tokio::fs::read_to_string(path.join("memory.stat")),
                 )?;
 
-                tracing::debug!("memory.current: {}", mem_current);
-                tracing::debug!("memory.stat: {}", mem_stat);
-
                 let Some(stats) = MemStats::from_strs(&mem_current, &mem_stat) else {
-                    tracing::debug!("failed to parse MemStats");
                     continue;
                 };
 
