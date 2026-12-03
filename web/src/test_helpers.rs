@@ -5,7 +5,9 @@ use axum::{
     response::Response,
 };
 use hyper::{HeaderMap, Method};
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo};
+use noct_models::{
+    ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo,
+};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tower::ServiceExt;
 

@@ -1,5 +1,7 @@
 use noct_config::ServerConfig;
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo};
+use noct_models::{
+    ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo,
+};
 use tokio::{
     net::TcpListener,
     sync::{broadcast, mpsc::UnboundedReceiver},

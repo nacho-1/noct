@@ -39,4 +39,3 @@ async fn test_updated_stats(context: &TestContext) {
     assert!(metrics.contains("mem_use_total 7901982720"));
     assert!(metrics.contains(&format!("mem_reclaimable_total {}", total_reclaimable)));
 }
-

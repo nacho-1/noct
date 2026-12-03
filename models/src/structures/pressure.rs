@@ -115,18 +115,24 @@ some avg10=0.67 avg60=0.43 avg300=0.21 total=22836037
 full avg10=0.73 avg60=0.39 avg300=0.11 total=19950445
 ";
         let psi = PressureInfo::from_str(contents).unwrap();
-        assert_eq!(psi.some, PressureLine {
-            avg10: 0.67,
-            avg60: 0.43,
-            avg300: 0.21,
-            total: 22836037,
-        });
-        assert_eq!(psi.full, PressureLine {
-            avg10: 0.73,
-            avg60: 0.39,
-            avg300: 0.11,
-            total: 19950445,
-        });
+        assert_eq!(
+            psi.some,
+            PressureLine {
+                avg10: 0.67,
+                avg60: 0.43,
+                avg300: 0.21,
+                total: 22836037,
+            }
+        );
+        assert_eq!(
+            psi.full,
+            PressureLine {
+                avg10: 0.73,
+                avg60: 0.39,
+                avg300: 0.11,
+                total: 19950445,
+            }
+        );
     }
 
     #[test]

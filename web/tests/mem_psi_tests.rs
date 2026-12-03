@@ -28,9 +28,18 @@ async fn test_initial_state(context: &TestContext) {
 #[noct_macros::test]
 async fn test_updated_values(context: &TestContext) {
     let event = PressureInfo {
-        some: PressureLine { avg10: 2.1, avg60: 1.6, avg300: 0.9, total: 345921 },
-        full: PressureLine { avg10: 1.8, avg60: 1.1, avg300: 0.5, total: 123693 },
-
+        some: PressureLine {
+            avg10: 2.1,
+            avg60: 1.6,
+            avg300: 0.9,
+            total: 345921,
+        },
+        full: PressureLine {
+            avg10: 1.8,
+            avg60: 1.1,
+            avg300: 0.5,
+            total: 123693,
+        },
     };
     send_event(event, &context.mem_psi_tx).await;
 
@@ -54,16 +63,34 @@ async fn test_updated_values(context: &TestContext) {
 #[noct_macros::test]
 async fn test_total_reset(context: &TestContext) {
     let event = PressureInfo {
-        some: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 345921 },
-        full: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 123693 },
-
+        some: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 345921,
+        },
+        full: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 123693,
+        },
     };
     send_event(event, &context.mem_psi_tx).await;
     // Updated PSI values have lower total.
     let event = PressureInfo {
-        some: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 200 },
-        full: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 100 },
-
+        some: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 200,
+        },
+        full: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 100,
+        },
     };
     send_event(event, &context.mem_psi_tx).await;
 
@@ -80,9 +107,18 @@ async fn test_total_reset(context: &TestContext) {
 
     // This event updates the counters.
     let event = PressureInfo {
-        some: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 300 },
-        full: PressureLine { avg10: 0.0, avg60: 0.0, avg300: 0.0, total: 150 },
-
+        some: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 300,
+        },
+        full: PressureLine {
+            avg10: 0.0,
+            avg60: 0.0,
+            avg300: 0.0,
+            total: 150,
+        },
     };
     send_event(event, &context.mem_psi_tx).await;
 

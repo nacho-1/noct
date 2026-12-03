@@ -39,7 +39,7 @@ impl MemStats {
         Some(MemStats {
             current,
             inactive_file: inactive_file?,
-            slab_reclaimable: slab_reclaimable?
+            slab_reclaimable: slab_reclaimable?,
         })
     }
 
@@ -81,11 +81,14 @@ mod tests {
         let mem_stat = MEM_STAT;
 
         let stats = MemStats::from_strs(mem_current, mem_stat).unwrap();
-        assert_eq!(stats, MemStats {
-            current: 7901982720,
-            inactive_file: 3048452096,
-            slab_reclaimable: 73901944,
-        });
+        assert_eq!(
+            stats,
+            MemStats {
+                current: 7901982720,
+                inactive_file: 3048452096,
+                slab_reclaimable: 73901944,
+            }
+        );
     }
 
     const MEM_STAT: &str = "anon 5451427840

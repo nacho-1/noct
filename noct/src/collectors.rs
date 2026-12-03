@@ -1,7 +1,10 @@
 use std::{path::PathBuf, time::Duration};
 
 use noct_models::{EventMsg, MemStats, PressureInfo};
-use tokio::{sync::{broadcast, mpsc::UnboundedSender}, task::JoinHandle};
+use tokio::{
+    sync::{broadcast, mpsc::UnboundedSender},
+    task::JoinHandle,
+};
 
 pub fn collect_psi(
     path: PathBuf,

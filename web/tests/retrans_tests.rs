@@ -1,4 +1,7 @@
-use std::{net::{IpAddr, Ipv4Addr, Ipv6Addr}, str::FromStr};
+use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    str::FromStr,
+};
 
 use hyper::StatusCode;
 use noct_models::ConnectionRetrans;
@@ -66,4 +69,3 @@ async fn test_ip6_retransmission(context: &TestContext) {
     assert!(metrics.contains("retransmission_count{addressing=\"IPv4\"} 0"));
     assert!(metrics.contains("retransmission_count{addressing=\"IPv6\"} 3"));
 }
-

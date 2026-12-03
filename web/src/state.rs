@@ -1,8 +1,13 @@
 use std::sync::Arc;
 
 use anyhow::Ok;
-use noct_models::{ConnectionCount, ConnectionRetrans, EventMsg, IpProto, MemStats, PacketEvent, PressureInfo};
-use prometheus::{GaugeVec, IntCounterVec, IntGauge, IntGaugeVec, Opts, Registry, core::GenericGauge, proto::MetricFamily};
+use noct_models::{
+    ConnectionCount, ConnectionRetrans, EventMsg, IpProto, MemStats, PacketEvent, PressureInfo,
+};
+use prometheus::{
+    GaugeVec, IntCounterVec, IntGauge, IntGaugeVec, Opts, Registry, core::GenericGauge,
+    proto::MetricFamily,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::EventReceivers;
@@ -26,9 +31,7 @@ impl AppState {
 pub type SharedAppState = Arc<AppState>;
 
 /// Initializes the application state.
-pub async fn init_app_state(
-    receivers: EventReceivers,
-) -> anyhow::Result<AppState> {
+pub async fn init_app_state(receivers: EventReceivers) -> anyhow::Result<AppState> {
     let registry = Registry::new();
 
     let in_traffic =
@@ -37,26 +40,24 @@ pub async fn init_app_state(
         init_traffic_counter("outgoing_traffic_count", "Total amount of outgoing traffic")?;
     let retransmissions =
         init_retrans_counter("retransmission_count", "Number of segments retransmitted")?;
-    let average_srtt =
-        IntGauge::new("average_srtt", "Average smooth RTT over all active connections")?;
+    let average_srtt = IntGauge::new(
+        "average_srtt",
+        "Average smooth RTT over all active connections",
+    )?;
     let active_conns =
         init_connections_gauge("active_connections", "Number of active connections")?;
-    let cpu_psi_ratio =
-        init_psi_ratio_gauge("cpu_psi_ratio", "CPU stall time ratio")?;
-    let cpu_psi_total =
-        init_psi_total_counter("cpu_psi_total", "CPU total stall time")?;
-    let mem_psi_ratio =
-        init_psi_ratio_gauge("mem_psi_ratio", "Memory stall time ratio")?;
-    let mem_psi_total =
-        init_psi_total_counter("mem_psi_total", "Memory total stall time")?;
-    let io_psi_ratio =
-        init_psi_ratio_gauge("io_psi_ratio", "IO stall time ratio")?;
-    let io_psi_total =
-        init_psi_total_counter("io_psi_total", "IO total stall time")?;
+    let cpu_psi_ratio = init_psi_ratio_gauge("cpu_psi_ratio", "CPU stall time ratio")?;
+    let cpu_psi_total = init_psi_total_counter("cpu_psi_total", "CPU total stall time")?;
+    let mem_psi_ratio = init_psi_ratio_gauge("mem_psi_ratio", "Memory stall time ratio")?;
+    let mem_psi_total = init_psi_total_counter("mem_psi_total", "Memory total stall time")?;
+    let io_psi_ratio = init_psi_ratio_gauge("io_psi_ratio", "IO stall time ratio")?;
+    let io_psi_total = init_psi_total_counter("io_psi_total", "IO total stall time")?;
     let mem_total =
         GenericGauge::<prometheus::core::AtomicU64>::new("mem_use_total", "Total memory in use")?;
-    let mem_reclaimable =
-        GenericGauge::<prometheus::core::AtomicU64>::new("mem_reclaimable_total", "Total easily reclaimable memory")?;
+    let mem_reclaimable = GenericGauge::<prometheus::core::AtomicU64>::new(
+        "mem_reclaimable_total",
+        "Total easily reclaimable memory",
+    )?;
 
     registry.register(Box::new(in_traffic.clone()))?;
     registry.register(Box::new(out_traffic.clone()))?;
@@ -74,13 +75,23 @@ pub async fn init_app_state(
 
     tokio::spawn(read_traffic_events(receivers.ingress_events, in_traffic));
     tokio::spawn(read_traffic_events(receivers.egress_events, out_traffic));
-    tokio::spawn(read_retrans_events(receivers.retrans_events, retransmissions));
+    tokio::spawn(read_retrans_events(
+        receivers.retrans_events,
+        retransmissions,
+    ));
     tokio::spawn(read_srtt(receivers.average_srtt, average_srtt));
-    tokio::spawn(read_active_connections(receivers.connection_count, active_conns));
+    tokio::spawn(read_active_connections(
+        receivers.connection_count,
+        active_conns,
+    ));
     tokio::spawn(read_psi(receivers.cpu_psi, cpu_psi_ratio, cpu_psi_total));
     tokio::spawn(read_psi(receivers.mem_psi, mem_psi_ratio, mem_psi_total));
     tokio::spawn(read_psi(receivers.io_psi, io_psi_ratio, io_psi_total));
-    tokio::spawn(read_mem_stats(receivers.mem_stats, mem_total, mem_reclaimable));
+    tokio::spawn(read_mem_stats(
+        receivers.mem_stats,
+        mem_total,
+        mem_reclaimable,
+    ));
 
     Ok(AppState { registry })
 }
@@ -111,7 +122,11 @@ async fn read_retrans_events(
     counter: IntCounterVec,
 ) {
     while let Some(msg) = rx.recv().await {
-        let addr_type = if msg.event.dst_addr.is_ipv4() {"IPv4"} else {"IPv6"};
+        let addr_type = if msg.event.dst_addr.is_ipv4() {
+            "IPv4"
+        } else {
+            "IPv6"
+        };
         counter
             .with_label_values(&[addr_type])
             .inc_by(msg.event.segments as u64);
@@ -125,10 +140,7 @@ async fn read_retrans_events(
 }
 
 /// Updates the average SRTT gauge.
-async fn read_srtt(
-    mut rx: UnboundedReceiver<EventMsg<u32>>,
-    gauge: IntGauge,
-) {
+async fn read_srtt(mut rx: UnboundedReceiver<EventMsg<u32>>, gauge: IntGauge) {
     while let Some(msg) = rx.recv().await {
         gauge.set(i64::from(msg.event));
 
@@ -168,31 +180,25 @@ async fn read_psi(
     let mut current = [0u64; 2];
 
     while let Some(msg) = rx.recv().await {
-        for (i, (psi_type, psi)) in [("some", msg.event.some), ("full", msg.event.full)].into_iter().enumerate() {
+        for (i, (psi_type, psi)) in [("some", msg.event.some), ("full", msg.event.full)]
+            .into_iter()
+            .enumerate()
+        {
             match psi.total.checked_sub(current[i]) {
                 Some(diff) => {
-                    counter
-                        .with_label_values(&[psi_type])
-                        .inc_by(diff);
+                    counter.with_label_values(&[psi_type]).inc_by(diff);
 
                     current[i] = psi.total;
                 }
                 None => {
-                    counter
-                        .with_label_values(&[psi_type])
-                        .reset();
+                    counter.with_label_values(&[psi_type]).reset();
 
                     current[i] = 0;
                 }
             }
 
-            for (window, value) in [
-                ("10", psi.avg10),
-                ("60", psi.avg60),
-                ("300", psi.avg300)] {
-                gauge
-                    .with_label_values(&[psi_type, window])
-                    .set(value);
+            for (window, value) in [("10", psi.avg10), ("60", psi.avg60), ("300", psi.avg300)] {
+                gauge.with_label_values(&[psi_type, window]).set(value);
             }
         }
 

@@ -30,4 +30,3 @@ async fn test_updated_srtt(context: &TestContext) {
 
     assert!(metrics.contains("average_srtt 67"));
 }
-

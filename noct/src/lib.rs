@@ -71,7 +71,8 @@ pub async fn run() -> anyhow::Result<()> {
     let ingress_stats_map = PerfEventArray::try_from(ebpf.take_map("RX_STATS").unwrap())?;
     let egress_stats_map = PerfEventArray::try_from(ebpf.take_map("TX_STATS").unwrap())?;
     let retransmissions_map = PerfEventArray::try_from(ebpf.take_map("RETRANSMISSIONS").unwrap())?;
-    let active_conns: BpfHashMap<_, u64, u32> = BpfHashMap::try_from(ebpf.take_map("ACTIVE_CONNS").unwrap())?;
+    let active_conns: BpfHashMap<_, u64, u32> =
+        BpfHashMap::try_from(ebpf.take_map("ACTIVE_CONNS").unwrap())?;
     let conn_counter: Array<_, u32> = Array::try_from(ebpf.take_map("CONN_COUNT").unwrap())?;
 
     // Load the eBPF programs into the kernel at this point.
@@ -187,11 +188,7 @@ pub async fn run() -> anyhow::Result<()> {
         "io pressure collector",
     ));
     tasks.push(join_task(
-        collectors::collect_mem_stats(
-            config.cgroup_path,
-            mem_stats_tx,
-            shutdown_tx.subscribe(),
-        ),
+        collectors::collect_mem_stats(config.cgroup_path, mem_stats_tx, shutdown_tx.subscribe()),
         "memory stats collector",
     ));
     tasks.push(join_task(
