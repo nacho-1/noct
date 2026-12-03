@@ -4,7 +4,7 @@ use anyhow::Context as _;
 use aya::{
     Ebpf,
     maps::{
-        Array, MapData, PerfEventArray,
+        Array, HashMap as BpfHashMap, MapData, PerfEventArray,
         perf::{PerfEvent, PerfEventArrayBuffer},
     },
     programs::{CgroupAttachMode, CgroupSkb, CgroupSkbAttachType, SockOps},
@@ -33,8 +33,8 @@ fn as_bytes_mut<T>(slot: &mut MaybeUninit<T>) -> &mut [MaybeUninit<u8>] {
 }
 
 /// Loads the eBPF programs into the kernel.
-pub fn init_ebpf(ebpf: &mut Ebpf, cgroup_path: PathBuf) -> anyhow::Result<()> {
-    let cgroup = File::open(&cgroup_path).with_context(|| format!("{}", cgroup_path.display()))?;
+pub fn init_ebpf(ebpf: &mut Ebpf, cgroup_path: &PathBuf) -> anyhow::Result<()> {
+    let cgroup = File::open(cgroup_path).with_context(|| format!("{}", cgroup_path.display()))?;
     let ingress_program: &mut CgroupSkb = ebpf.program_mut("ingress").unwrap().try_into()?;
     ingress_program.load()?;
     ingress_program.attach(
@@ -82,31 +82,22 @@ where
         let mut shdn = shutdown.resubscribe();
 
         let handle = tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    guard = buf.readable_mut() => {
-                        let guard = guard?;
-                        let events = read_event_buffer(guard);
-                        for event in events {
-                            let event = U::from(event);
-                            if let Err(_) = tx.send(EventMsg::new(event)) {
-                                return Ok(());
-                            }
-                        }
-                    }
-
-                    res = shdn.recv() => {
-                        match res {
-                            Ok(_) => {
-                                return Ok(());
-                            }
-                            Err(e) => {
-                                return Err(e.into());
-                            }
+            noct_macros::loop_select!(
+                guard = buf.readable_mut() => {
+                    let guard = guard?;
+                    let events = read_event_buffer(guard);
+                    for event in events {
+                        let event = U::from(event);
+                        if let Err(_) = tx.send(EventMsg::new(event)) {
+                            break;
                         }
                     }
                 }
-            }
+
+                _ = shdn.recv() => break,
+            );
+
+            Ok(())
         });
 
         handles.push(handle);
@@ -154,33 +145,71 @@ pub async fn watch_conn_count(
     mut shutdown: broadcast::Receiver<()>,
 ) -> anyhow::Result<()> {
     let mut ticker = tokio::time::interval(Duration::from_secs(1));
-    loop {
-        tokio::select! {
-            _ = ticker.tick() => {
-                for (addr_type, pos) in [
-                    (AddrType::IPv4, IP4_CONN_POS),
-                    (AddrType::IPv6, IP6_CONN_POS),
-                ] {
-                    let count = array.get(&pos, 0)?;
-                    if let Err(_) = sender.send(EventMsg::new(
-                        ConnectionCount { addr_type, count }
-                    )) {
-                        return Ok(());
-                    }
-                }
-            }
-            res = shutdown.recv() => {
-                match res {
-                    Ok(_) => {
-                        return Ok(());
-                    }
-                    Err(e) => {
-                        return Err(e.into());
-                    }
+
+    noct_macros::loop_select!(
+        _ = ticker.tick() => {
+            for (addr_type, pos) in [
+                (AddrType::IPv4, IP4_CONN_POS),
+                (AddrType::IPv6, IP6_CONN_POS),
+            ] {
+                let count = array.get(&pos, 0)?;
+                if let Err(_) = sender.send(EventMsg::new(
+                    ConnectionCount { addr_type, count }
+                )) {
+                    break;
                 }
             }
         }
-    }
+
+        _ = shutdown.recv() => break,
+    );
+
+    Ok(())
+}
+
+/// Periodically calculates average SRTT over active connections.
+///
+/// Reads the active connections map and calculates the average SRTT.
+pub async fn calc_avg_srtt(
+    map: BpfHashMap<MapData, u64, u32>,
+    sender: UnboundedSender<EventMsg<u32>>,
+    mut shutdown: broadcast::Receiver<()>,
+) -> anyhow::Result<()> {
+    let mut ticker = tokio::time::interval(Duration::from_secs(1));
+
+    noct_macros::loop_select!(
+        _ = ticker.tick() => {
+            let mut sum: u64 = 0;
+            let mut count: u64 = 0;
+
+            for entry in map.iter() {
+                match entry {
+                    Ok((_, val)) => {
+                        if val > 0 {
+                            sum += val as u64;
+                            count += 1;
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!("failed to read connections map: {e}");
+                    }
+                }
+            }
+
+            if count > 0 {
+                // Since each element is u32, average will fit in u32.
+                let avg = (sum / count) as u32;
+
+                if sender.send(EventMsg::new(avg)).is_err() {
+                    break;
+                }
+            }
+        }
+
+        _ = shutdown.recv() => break,
+    );
+
+    Ok(())
 }
 
 /// Initializes the eBPF logger.
@@ -194,27 +223,17 @@ pub fn init_ebpf_logger(
     let logger = EbpfLogger::init(ebpf)?;
     let mut logger = AsyncFd::with_interest(logger, Interest::READABLE)?;
     let handler = tokio::task::spawn(async move {
-        loop {
-            tokio::select! {
-                guard = logger.readable_mut() => {
-                    let mut guard = guard?;
-                    guard.get_inner_mut().flush();
-                    guard.clear_ready();
-                }
-
-                res = shutdown.recv() => {
-                    match res {
-                        Ok(_) => {
-                            tracing::info!("shutting down ebpf logger");
-                            return Ok(());
-                        }
-                        Err(e) => {
-                            return Err(e.into());
-                        }
-                    }
-                }
+        noct_macros::loop_select!(
+            guard = logger.readable_mut() => {
+                let mut guard = guard?;
+                guard.get_inner_mut().flush();
+                guard.clear_ready();
             }
-        }
+
+            _ = shutdown.recv() => break,
+        );
+
+        Ok(())
     });
 
     Ok(handler)

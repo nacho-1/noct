@@ -5,11 +5,13 @@ use axum::{
     response::Response,
 };
 use hyper::{HeaderMap, Method};
-use noct_models::{ConnectionCount, EventMsg, PacketEvent};
+use noct_models::{
+    ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo,
+};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tower::ServiceExt;
 
-use crate::{routes, state};
+use crate::{EventReceivers, routes, state};
 
 /// A request that a test sends to the application.
 ///
@@ -131,8 +133,20 @@ pub struct TestContext {
     pub ingress_stats_tx: UnboundedSender<EventMsg<PacketEvent>>,
     /// Channel for sending egress stats.
     pub egress_stats_tx: UnboundedSender<EventMsg<PacketEvent>>,
+    /// Channel for sending retransmission events.
+    pub retrans_tx: UnboundedSender<EventMsg<ConnectionRetrans>>,
+    /// Channel for sending updates to average SRTT.
+    pub srtt_tx: UnboundedSender<EventMsg<u32>>,
     /// Channel for sending updates to the connection counter.
     pub conn_count_tx: UnboundedSender<EventMsg<ConnectionCount>>,
+    /// Channel for sending CPU PSI info.
+    pub cpu_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending memory PSI info.
+    pub mem_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending IO PSI info.
+    pub io_psi_tx: UnboundedSender<EventMsg<PressureInfo>>,
+    /// Channel for sending memory info.
+    pub mem_stats_tx: UnboundedSender<EventMsg<MemStats>>,
 }
 
 /// Sets up a test and returns a [TestContext].
@@ -144,16 +158,41 @@ pub struct TestContext {
 pub async fn setup() -> TestContext {
     let (ingress_stats_tx, ingress_stats_rx) = mpsc::unbounded_channel();
     let (egress_stats_tx, egress_stats_rx) = mpsc::unbounded_channel();
+    let (retrans_tx, retrans_rx) = mpsc::unbounded_channel();
+    let (srtt_tx, srtt_rx) = mpsc::unbounded_channel();
     let (conn_count_tx, conn_count_rx) = mpsc::unbounded_channel();
-    let app_state = state::init_app_state(ingress_stats_rx, egress_stats_rx, conn_count_rx)
+    let (cpu_psi_tx, cpu_psi_rx) = mpsc::unbounded_channel();
+    let (mem_psi_tx, mem_psi_rx) = mpsc::unbounded_channel();
+    let (io_psi_tx, io_psi_rx) = mpsc::unbounded_channel();
+    let (mem_stats_tx, mem_stats_rx) = mpsc::unbounded_channel();
+    let receivers = EventReceivers {
+        ingress_events: ingress_stats_rx,
+        egress_events: egress_stats_rx,
+        retrans_events: retrans_rx,
+        average_srtt: srtt_rx,
+        connection_count: conn_count_rx,
+        cpu_psi: cpu_psi_rx,
+        mem_psi: mem_psi_rx,
+        io_psi: io_psi_rx,
+        mem_stats: mem_stats_rx,
+    };
+
+    let app_state = state::init_app_state(receivers)
         .await
         .expect("must initialize app state");
+
     let app = routes::init_routes(app_state);
 
     TestContext {
         app,
         ingress_stats_tx,
         egress_stats_tx,
+        retrans_tx,
+        srtt_tx,
         conn_count_tx,
+        cpu_psi_tx,
+        mem_psi_tx,
+        io_psi_tx,
+        mem_stats_tx,
     }
 }

@@ -1093,8 +1093,8 @@ dependencies = [
  "noct",
  "noct-common",
  "noct-config",
- "noct-db",
  "noct-ebpf",
+ "noct-macros",
  "noct-models",
  "noct-web",
  "tokio",
@@ -1123,16 +1123,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "noct-db"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "noct-models",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "noct-ebpf"
 version = "0.1.0"
 dependencies = [
@@ -1147,6 +1137,7 @@ dependencies = [
 name = "noct-macros"
 version = "0.1.0"
 dependencies = [
+ "proc-macro2",
  "quote",
  "syn 3.0.6",
 ]

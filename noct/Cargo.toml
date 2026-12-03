@@ -11,7 +11,8 @@ test-helpers = ["dep:etherparse"]
 [dependencies]
 noct-common = { path = "../common", features = ["user"] }
 noct-config = { path = "../config" }
-noct-db = { path = "../db" }
+#noct-db = { path = "../db" }
+noct-macros = { path = "../macros" }
 noct-models = { path = "../models" }
 noct-web = { path = "../web" }
 
@@ -29,6 +30,7 @@ tokio = { workspace = true, features = [
     "net",
     "signal",
     "sync",
+    "fs",
 ] }
 tracing = { workspace = true }
 tracing-panic = { workspace = true }
