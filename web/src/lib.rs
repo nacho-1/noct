@@ -1,3 +1,5 @@
+//! The noct-web crate contains the server implementation.
+
 use noct_config::ServerConfig;
 use noct_models::{
     ConnectionCount, ConnectionRetrans, EventMsg, MemStats, PacketEvent, PressureInfo,

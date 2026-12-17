@@ -1,3 +1,6 @@
+//! The noct-models crate contains the different entities
+//! to manipulate data within the application.
+
 /// Contains the entities for mapping the different events and data
 /// used throughout the application.
 mod structures;

@@ -21,7 +21,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-/// Converts an uninitialized instance of [T] into a slice of uninitialized bytes.
+/// Converts an uninitialized instance of `T` into a slice of uninitialized bytes.
 // TODO(https://github.com/rust-lang/rust/issues/93092): replace with `MaybeUninit::as_bytes_mut`
 // once stable.
 fn as_bytes_mut<T>(slot: &mut MaybeUninit<T>) -> &mut [MaybeUninit<u8>] {
@@ -58,7 +58,7 @@ pub fn init_ebpf(ebpf: &mut Ebpf, cgroup_path: &PathBuf) -> anyhow::Result<()> {
 
 /// Reads the event array and pushes the events into a channel.
 ///
-/// Expects events of type [T] and outputs events of type [U].
+/// Expects events of type `T` and outputs events of type `U`.
 /// The function spawns a task for each online CPU to read the array,
 /// since there's one per CPU.
 /// Returns the handles to the tasks.

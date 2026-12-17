@@ -7,7 +7,7 @@ use syn::{ItemFn, parse_macro_input};
 
 /// Used to mark an application test.
 ///
-/// Test functions marked with this attribute receive a [`noct-web::test_helpers::TestContext`]
+/// Test functions marked with this attribute receive a [noct-web::test_helpers::TestContext]
 /// struct via which they get access a preconfigured instance of the application.
 /// The application instance is extended with convenience methods for making requests from the test.
 #[cfg(feature = "test-helpers")]
@@ -40,6 +40,7 @@ pub fn test(_: TokenStream, item: TokenStream) -> TokenStream {
     TokenStream::from(output)
 }
 
+#[allow(rustdoc::broken_intra_doc_links)]
 /// Used as a stand in for [tokio::select] inside loops.
 ///
 /// Expands into

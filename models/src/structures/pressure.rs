@@ -9,7 +9,7 @@ pub struct PressureInfo {
 impl PressureInfo {
     /// Initializes [PressureInfo] from the contents of a pressure file.
     ///
-    /// See https://www.kernel.org/doc/html/latest/accounting/psi.html#pressure-interface
+    /// See <https://www.kernel.org/doc/html/latest/accounting/psi.html#pressure-interface>
     /// for the expected format.
     /// Returns [Option::None] if the format is bad.
     pub fn from_str(contents: &str) -> Option<Self> {

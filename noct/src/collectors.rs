@@ -6,6 +6,13 @@ use tokio::{
     task::JoinHandle,
 };
 
+/// Periodically reads pressure file.
+///
+/// [path] should be the absolute path to the pressure file,
+/// ex. `/sys/fs/cgroup/system.slice/test.service/cpu.pressure`.
+/// Will return an error if it fails to read the file.
+/// If it reads the file but it has an invalid pressure format,
+/// it will just skip the iteration. See [PressureInfo::from_str].
 pub fn collect_psi(
     path: PathBuf,
     sender: UnboundedSender<EventMsg<PressureInfo>>,
@@ -34,6 +41,13 @@ pub fn collect_psi(
     })
 }
 
+/// Periodically collects memory information from cgroup.
+///
+/// [path] should be the absolute path to the cgroup,
+/// ex. `/sys/fs/cgroup/system.slice/test.service`.
+/// Will return an error if it fails to read the file.
+/// If it reads the file but it has an invalid format,
+/// it will just skip the iteration. See [MemStats::from_strs].
 pub fn collect_mem_stats(
     path: PathBuf,
     sender: UnboundedSender<EventMsg<MemStats>>,

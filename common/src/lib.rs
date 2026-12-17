@@ -1,3 +1,4 @@
+//! The noct-common crate contains code shared by both userspace and eBPF.
 #![no_std]
 
 use core::net::Ipv4Addr;

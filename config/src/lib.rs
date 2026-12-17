@@ -1,3 +1,6 @@
+//! The noct-config crate contains the functionality for specifying the app's runtime
+//! configurations.
+
 use std::{
     collections::HashMap,
     env,
