@@ -79,7 +79,6 @@ pub async fn run() -> anyhow::Result<()> {
     ebpf_helpers::init_ebpf(&mut ebpf, &config.cgroup_path)?;
 
     // Channel used for graceful shutdown of the different tasks of the application.
-    // TODO: Maybe refactor to use [tokio_util::CancellationToken]s instead.
     let (shutdown_tx, _) = broadcast::channel(1);
 
     // Vector for all the tasks of the application.
@@ -201,9 +200,15 @@ pub async fn run() -> anyhow::Result<()> {
     ));
 
     // Wait for application shutdown.
-    // TODO: Do a [tokio::select!] between this and [tasks.next()]
-    // in case a tasks fails mid execution.
-    shutdown_handler(shutdown_tx).await;
+    tokio::select! {
+        _ = shutdown_handler() => {
+            tracing::info!("shutdown signal received");
+        }
+        _ = tasks.next() => {
+            tracing::error!("task ended unexpectedly!");
+        }
+    };
+    _ = shutdown_tx.send(());
 
     // Await all tasks.
     while tasks.next().await.is_some() {}
@@ -216,7 +221,7 @@ pub async fn run() -> anyhow::Result<()> {
 ///
 /// Will await for either a Ctrl-C (SIGINT)
 /// or a SIGTERM (usually sent by `docker stop`).
-async fn shutdown_handler(shutdown_tx: broadcast::Sender<()>) {
+async fn shutdown_handler() {
     // Handle Ctrl-C (SIGINT)
     let ctrl_c = async {
         signal::ctrl_c()
@@ -233,11 +238,9 @@ async fn shutdown_handler(shutdown_tx: broadcast::Sender<()>) {
         _ = ctrl_c => {},
         _ = terminate.recv() => {},
     }
-
-    tracing::info!("shutdown signal received");
-    let _ = shutdown_tx.send(());
 }
 
+/// Logs errors when joining a task.
 async fn join_task(handle: JoinHandle<anyhow::Result<()>>, name: &str) {
     match handle.await {
         Ok(res) => {
