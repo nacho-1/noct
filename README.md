@@ -4,11 +4,9 @@
 
 1. stable rust toolchains: `rustup toolchain install stable`
 1. nightly rust toolchains: `rustup toolchain install nightly --component rust-src`
-1. (if cross-compiling) rustup target: `rustup target add ${ARCH}-unknown-linux-musl`
-1. (if cross-compiling) LLVM: (e.g.) `brew install llvm` (on macOS)
 1. bpf-linker: `cargo install bpf-linker` (`--no-default-features` on macOS) (or `cargo binstall bpf-linker` to install the binary directly)
 
-## Build & Run
+## Quickstart
 
 Use `cargo build`, `cargo check`, etc. as normal. Run the program with:
 
@@ -17,6 +15,8 @@ cargo run --release -- --cgroup-path=<CGROUP_PATH>
 ```
 
 Cargo build scripts are used to automatically build the eBPF correctly and include it in the program.
+
+See the user manual for more details.
 
 ## Documentation
 
@@ -30,18 +30,6 @@ cargo doc --no-deps --workspace --exclude noct-ebpf
 
 `cargo test` will run eBPF related tests, which require _sudo_ privileges.
 To run other userspace tests, that don't require privileges, run `cargo test-userspace`.
-
-## Cross-compiling on macOS
-
-Cross compilation should work on both Intel and Apple Silicon Macs.
-
-```shell
-cargo build --package noct --release \
-  --target=${ARCH}-unknown-linux-musl \
-  --config=target.${ARCH}-unknown-linux-musl.linker=\"rust-lld\"
-```
-The cross-compiled program `target/${ARCH}-unknown-linux-musl/release/noct` can be
-copied to a Linux server or VM and run there.
 
 ## Project Structure
 
