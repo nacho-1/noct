@@ -196,13 +196,12 @@ pub async fn calc_avg_srtt(
                 }
             }
 
-            if count > 0 {
-                // Since each element is u32, average will fit in u32.
-                let avg = (sum / count) as u32;
 
-                if sender.send(EventMsg::new(avg)).is_err() {
-                    break;
-                }
+            // Since each element is u32, average will fit in u32.
+            let avg = if count > 0 { (sum / count) as u32 } else { 0 };
+
+            if sender.send(EventMsg::new(avg)).is_err() {
+                break;
             }
         }
 
